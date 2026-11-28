@@ -11,6 +11,12 @@
 
 先安装 [Tampermonkey](https://www.tampermonkey.net/)。
 
+### 从 Greasy Fork 安装（推荐）
+
+<https://greasyfork.org/zh-CN/scripts/607824>
+
+从 Greasy Fork 安装后，脚本更新也走 Greasy Fork，Tampermonkey 会定期检查。本仓库已配置好 Greasy Fork 的 Webhook，推送新版本后会自动同步。
+
 ### 从 GitHub 安装
 
 打开下面的 raw 链接，Tampermonkey 会弹出安装页：
@@ -29,22 +35,17 @@ https://raw.githubusercontent.com/StreetCornelia/bilibili-lite/refs/heads/main/b
 
 首次需要在 Greasy Fork 手动发布一次，之后只要推送 GitHub，Greasy Fork 就会自动拉取新版本。
 
-1. 打开 Greasy Fork →「发布脚本」，粘贴 [`bilibili-lite.user.js`](./bilibili-lite.user.js) 全文发布。
-2. 进入脚本管理页 →「源代码同步」，同步链接填：
+当前状态：脚本已发布（<https://greasyfork.org/zh-CN/scripts/607824>），仓库 Webhook 已配置；只需确认脚本管理页「源代码同步」的链接已填写。
+
+1. 脚本管理页 →「源代码同步」，同步链接填：
 
    ```text
    https://raw.githubusercontent.com/StreetCornelia/bilibili-lite/refs/heads/main/bilibili-lite.user.js
    ```
 
    同步方式选「自动」，保存。
-3. 推荐再加 Webhook，让推送后立即更新：
-   - 打开 <https://greasyfork.org/zh-CN/users/webhook-info>，生成 Secret，记下页面上的 Payload URL。
-   - 到本仓库 Settings → Webhooks → Add webhook：
-     - Payload URL：上一步的地址
-     - Content type：`application/json`
-     - Secret：上一步生成的 Secret
-     - 事件：Just the push event
-4. 以后发布新版本：更新脚本头部的 `@version` 和 [CHANGELOG](./CHANGELOG.md)，提交并推送。Webhook 检测到脚本文件变化后，Greasy Fork 会自动同步。
+2. Webhook 已在仓库 Settings → Webhooks 中配置（push 事件），无需重复添加。
+3. 以后发布新版本：更新脚本头部的 `@version` 和 [CHANGELOG](./CHANGELOG.md)，提交并推送。Webhook 检测到脚本文件变化后，Greasy Fork 会自动同步。
 
 ## 配置
 
