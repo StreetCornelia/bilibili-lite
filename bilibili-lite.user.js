@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Bilibili Lite（哔哩哔哩精简增强）
 // @namespace    https://github.com/StreetCornelia/bilibili-lite
-// @version      0.1.5
+// @version      0.1.6
 // @description  只保留三件事：记住倍速与扩展倍速档位、记住宽屏模式、播放器置顶（标题移到视频下方）
 // @author       Dash
 // @match        https://www.bilibili.com/*
@@ -43,14 +43,11 @@
   const SYNC_INTERVAL = 400;
   const MODE_RETRY_TIMEOUT = 15000;
   const MODE_RETRY_INTERVAL = 1500;
-  const WIDE_SPACING_DELAY = 120;
 
   const SELECTORS = {
     player: '#bilibili-player',
     screenContainer: '.bpx-player-container',
     playerWrap: '#playerWrap',
-    upPanel: '.up-panel-container',
-    danmakuBox: '#danmukuBox',
     wideButton: '.bpx-player-ctrl-wide, .bilibili-player-video-btn-widescreen, .squirtle-controller-btn-wide',
     webFullscreenButton: '.bpx-player-ctrl-web, .bilibili-player-video-web-fullscreen, .squirtle-controller-btn-web',
     speedContainer: '.bpx-player-ctrl-playbackrate, .bilibili-player-video-btn-speed, .squirtle-speed-wrap',
@@ -148,6 +145,12 @@
         '  order: 1;',
         '  height: auto !important;',
         '  padding-top: 22px !important;',
+        '}',
+        // 某些布局变体里 UP 主面板是左栏直接子元素，保持在标题旁边而不是被排到评论后面
+        '.left-container:has(> #playerWrap) > .up-panel-container,',
+        '.left-container:has(> #playerWrap) > .up-info-container,',
+        '.left-container:has(> #playerWrap) > #oldfanfollowEntry {',
+        '  order: 1;',
         '}'
       );
     }
@@ -350,7 +353,6 @@
 
   // ==== 03. 播放器模式记忆：宽屏 / 网页全屏 ====
 
-  let lastScreenMode = null;
   let modeRestoreDeadline = 0;
   let modeNextAttemptAt = 0;
   let lastModeToggleAt = 0;
@@ -378,17 +380,8 @@
     return 'normal';
   }
 
-  function scheduleWideSpacing() {
-    setTimeout(adjustWideSpacing, WIDE_SPACING_DELAY);
-  }
-
   function syncPlayerMode() {
     const screen = getScreenMode();
-
-    if (screen !== lastScreenMode) {
-      lastScreenMode = screen;
-      scheduleWideSpacing();
-    }
 
     if (!CONFIG.rememberPlayerMode) return;
     const remembered = readPlayerMode();
@@ -465,39 +458,7 @@
     true
   );
 
-  // ==== 04. 宽屏时右侧栏的让位 ====
-
-  function isLayoutPage() {
-    const path = location.pathname;
-    return /^\/video\//.test(path) || /^\/list\//.test(path) || /^\/festival\//.test(path);
-  }
-
-  function adjustWideSpacing() {
-    if (!CONFIG.playerOnTop || !isLayoutPage()) return;
-
-    const author = document.querySelector(SELECTORS.upPanel);
-    const danmaku = document.querySelector(SELECTORS.danmakuBox);
-    if (!author) return;
-
-    const playerWrap = document.querySelector(SELECTORS.playerWrap);
-    if (!playerWrap || getScreenMode() !== 'wide') {
-      author.style.marginTop = '';
-      return;
-    }
-
-    // 只有当播放器真的盖到右侧栏时才把 UP 面板让开；
-    // 现行「宽屏」布局本身会把播放器留在左栏，不能再额外顶下去
-    author.style.marginTop = '0px';
-    const playerRect = playerWrap.getBoundingClientRect();
-    const authorRect = author.getBoundingClientRect();
-    const overlapped = playerRect.right > authorRect.left + 1 && playerRect.bottom > authorRect.top + 1;
-    if (!overlapped) return;
-
-    if (danmaku) danmaku.style.marginTop = '0px';
-    author.style.marginTop = Math.max(0, Math.ceil(playerRect.bottom - authorRect.top)) + 'px';
-  }
-
-  // ==== 05. 同步循环 ====
+  // ==== 04. 同步循环 ====
 
   let lastHref = location.href;
 
@@ -519,7 +480,4 @@
   insertStyle();
   tick();
   setInterval(tick, SYNC_INTERVAL);
-  window.addEventListener('resize', () => {
-    if (getScreenMode() === 'wide') scheduleWideSpacing();
-  });
 })();
