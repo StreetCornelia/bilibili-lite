@@ -1,14 +1,10 @@
 // ==UserScript==
 // @name         Bilibili Lite（哔哩哔哩精简增强）
 // @namespace    https://github.com/StreetCornelia/bilibili-lite
-// @version      0.1.4
+// @version      0.1.5
 // @description  只保留三件事：记住倍速与扩展倍速档位、记住宽屏模式、播放器置顶（标题移到视频下方）
 // @author       Dash
-// @match        https://www.bilibili.com/video/*
-// @match        https://www.bilibili.com/list/*
-// @match        https://www.bilibili.com/festival/*
-// @match        https://www.bilibili.com/bangumi/play/*
-// @match        https://www.bilibili.com/cheese/play/*
+// @match        https://www.bilibili.com/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=bilibili.com
 // @run-at       document-start
 // @grant        none
@@ -118,7 +114,7 @@
   function insertStyle() {
     const style = document.createElement('style');
     const rules = [
-      '/* 倍速菜单统一改成从上到下递增，忽略播放器自己的倒序和 order */',
+      '/* 倍速菜单统一改成从大到小（大的在上），忽略播放器自己的顺序和 order */',
       '.bpx-player-ctrl-playbackrate-menu {',
       '  display: flex !important;',
       '  flex-direction: column !important;',
@@ -271,11 +267,11 @@
     return parseRate(item.textContent);
   }
 
-  // 播放器原生菜单是倒序，这里统一按升序排列，扩展档位才会落在 2.0x 旁边
+  // 统一按从大到小排列（大的在上），扩展档位按数值插入到对应位置
   function reorderSpeedMenu(menu) {
     const current = Array.from(menu.children);
     const rateItems = current.filter(item => getItemRate(item) != null);
-    rateItems.sort((a, b) => getItemRate(a) - getItemRate(b));
+    rateItems.sort((a, b) => getItemRate(b) - getItemRate(a));
     const desired = rateItems.concat(current.filter(item => getItemRate(item) == null));
     if (!desired.every((item, index) => current[index] === item)) {
       for (const item of desired) menu.appendChild(item);
