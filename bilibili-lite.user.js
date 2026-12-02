@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Bilibili Lite（哔哩哔哩精简增强）
 // @namespace    https://github.com/StreetCornelia/bilibili-lite
-// @version      0.1.8
+// @version      0.1.9
 // @description  只保留三件事：记住倍速与扩展倍速档位、记住宽屏模式、播放器置顶（标题移到视频下方）
 // @author       Dash
 // @match        https://www.bilibili.com/*
@@ -126,14 +126,17 @@
       '.bpx-player-ctrl-playbackrate-menu > li {',
       '  order: 0 !important;',
       '}',
-      '/* 网页全屏时页面被播放器盖住，把 UP 主面板浮到播放器上面，保证还能关注 */',
-      'body:has(.bpx-player-container[data-screen="web"]) .up-panel-container {',
+      '/* 网页全屏时页面被播放器盖住，把整个右侧栏浮到播放器上面，UP 主、弹幕列表、相关推荐一起可见 */',
+      'body:has(.bpx-player-container[data-screen="web"]) .right-container {',
       '  position: fixed !important;',
       '  top: 76px !important;',
       '  right: 24px !important;',
       '  left: auto !important;',
-      '  width: 330px !important;',
+      '  width: 360px !important;',
       '  max-width: calc(100vw - 48px) !important;',
+      '  max-height: calc(100vh - 100px) !important;',
+      '  overflow-y: auto !important;',
+      '  overflow-x: hidden !important;',
       '  z-index: 2147483000 !important;',
       '  background: var(--bg1, #fff) !important;',
       '  border-radius: 8px !important;',
