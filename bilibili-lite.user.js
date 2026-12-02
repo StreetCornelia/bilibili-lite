@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Bilibili Lite（哔哩哔哩精简增强）
 // @namespace    https://github.com/StreetCornelia/bilibili-lite
-// @version      0.1.10
+// @version      0.1.11
 // @description  只保留三件事：记住倍速与扩展倍速档位、记住宽屏模式、播放器置顶（标题移到视频下方）
 // @author       Dash
 // @match        https://www.bilibili.com/*
@@ -48,8 +48,6 @@
     player: '#bilibili-player',
     screenContainer: '.bpx-player-container',
     playerWrap: '#playerWrap',
-    upPanel: '.up-panel-container',
-    danmakuBox: '#danmukuBox',
     wideButton: '.bpx-player-ctrl-wide, .bilibili-player-video-btn-widescreen, .squirtle-controller-btn-wide',
     webFullscreenButton: '.bpx-player-ctrl-web, .bilibili-player-video-web-fullscreen, .squirtle-controller-btn-web',
     speedContainer: '.bpx-player-ctrl-playbackrate, .bilibili-player-video-btn-speed, .squirtle-speed-wrap',
@@ -125,6 +123,10 @@
       '}',
       '.bpx-player-ctrl-playbackrate-menu > li {',
       '  order: 0 !important;',
+      '}',
+      '/* 右侧栏整体随标题下移时，清掉站点给弹幕列表的宽屏补偿 margin */',
+      '.right-container.blite-rail-aligned #danmukuBox {',
+      '  margin-top: 0 !important;',
       '}'
     ];
 
@@ -460,48 +462,39 @@
     true
   );
 
-  // ==== 04. 宽屏下的 UP 主面板 ====
+  // ==== 04. 右侧栏整体跟随标题 ====
 
-  // 宽屏布局会把右侧栏压到播放器下方，但 UP 主面板仍停在栏顶、被播放器盖住。
-  // 用相对定位把面板视觉上移到播放器下方的空档，不动文档流，避免把弹幕列表一起推走。
-  function syncWideUpPanel() {
-    const panel = document.querySelector(SELECTORS.upPanel);
-    if (!panel) return;
+  // 播放器置顶后标题移到播放器下方；右侧栏和标题原本是并排的一整块，
+  // 这里把整个右侧栏下移到与标题齐平，UP 主卡片、弹幕列表、相关推荐保持原有上下关系。
+  function syncRightRail() {
+    const rail = document.querySelector('.right-container');
+    const title = document.querySelector('.video-info-container');
+    if (!rail || !title) return;
 
-    // #playerWrap 只是左栏容器，宽屏时播放器本体（.bpx-player-container）会盖到右栏上方
+    const screen = getScreenMode();
     const playerArea =
       document.querySelector(SELECTORS.screenContainer) || document.querySelector(SELECTORS.playerWrap);
-    if (!playerArea || getScreenMode() !== 'wide') {
-      panel.style.position = '';
-      panel.style.top = '';
+    const titleRect = title.getBoundingClientRect();
+
+    const railRect = rail.getBoundingClientRect();
+    const applied = parseFloat(rail.style.marginTop) || 0;
+    const baseTop = railRect.top - applied;
+
+    const titleBelowPlayer =
+      !!playerArea && titleRect.top >= playerArea.getBoundingClientRect().bottom - 2;
+    const active =
+      CONFIG.playerOnTop && (screen === 'normal' || screen === 'wide') && titleBelowPlayer;
+
+    if (!active) {
+      rail.style.marginTop = '';
+      rail.classList.remove('blite-rail-aligned');
       return;
     }
 
-    // 已经位移过时，从当前坐标里减掉自己设的 top，还原初始位置
-    const applied = parseFloat(panel.style.top) || 0;
-    const panelRect = panel.getBoundingClientRect();
-    const baseTop = panelRect.top - applied;
-    const playerRect = playerArea.getBoundingClientRect();
-
-    // 播放器没有横向盖住右栏（宽屏侧边布局）时不需要动
-    const overlapsX =
-      playerRect.right > panelRect.left + 1 && playerRect.left < panelRect.right - 1;
-    if (!overlapsX || playerRect.bottom <= baseTop + 1) {
-      panel.style.position = '';
-      panel.style.top = '';
-      return;
-    }
-
-    let targetTop = playerRect.bottom;
-    const danmaku = document.querySelector(SELECTORS.danmakuBox);
-    if (danmaku) {
-      const danmakuRect = danmaku.getBoundingClientRect();
-      // 贴着弹幕列表上沿，但不压到播放器
-      targetTop = Math.max(playerRect.bottom, danmakuRect.top - panelRect.height - 10);
-    }
-
-    panel.style.position = 'relative';
-    panel.style.top = Math.max(0, Math.round(targetTop - baseTop)) + 'px';
+    // 宽屏时站点会给弹幕列表加一段补偿 margin，整栏下移后这段补偿要归零，
+    // 否则弹幕列表会被推两次（只在类存在时生效，退出后站点自己的值自动恢复）
+    rail.classList.add('blite-rail-aligned');
+    rail.style.marginTop = Math.max(0, Math.round(titleRect.top - baseTop)) + 'px';
   }
 
   // ==== 05. 同步循环 ====
@@ -521,7 +514,7 @@
 
     syncSpeedMenu();
     syncPlayerMode();
-    syncWideUpPanel();
+    syncRightRail();
   }
 
   insertStyle();
