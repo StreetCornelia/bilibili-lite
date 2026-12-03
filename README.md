@@ -1,10 +1,11 @@
 # Bilibili Lite
 
-一个只做两件事的哔哩哔哩桌面网页用户脚本，从 [Bilibili-Evolved](https://github.com/the1812/Bilibili-Evolved) 里挑了最常用的几项，去掉整套组件框架后重写：
+一个只做三件事的哔哩哔哩桌面网页用户脚本，从 [Bilibili-Evolved](https://github.com/the1812/Bilibili-Evolved) 里挑了最常用的几项，去掉整套组件框架后重写：
 
 - **记住倍速 + 扩展倍速**：在播放器倍速菜单里选一次，之后所有视频都还原这个倍速；菜单按从大到小排列（大的在上），额外提供 1.75x、2.5x、3.0x 档位（可自行配置）。
 - **记住播放器模式**：宽屏和网页全屏互斥，上次用的是哪一个，下次进入视频页就还原哪一个；退出到普通模式也会被记住。
 - **F 键网页全屏**：按 `F` 直接切换网页全屏，覆盖站点同按键的默认行为。
+- **播放器置顶**：标题移到播放器正下方；宽屏时按实际重叠高度把右侧 UP 面板下推，弹幕列表随文档流跟进。
 
 ## 安装
 
@@ -56,6 +57,8 @@ https://raw.githubusercontent.com/StreetCornelia/bilibili-lite/refs/heads/main/b
 | `extraRates` | `[1.75, 2.5, 3.0]` | 追加到倍速菜单的档位，范围 0.0625 ~ 16 |
 | `rememberPlayerMode` | `true` | 是否记住宽屏 / 网页全屏 |
 | `webFullscreenKey` | `'f'` | 切换网页全屏的按键，留空字符串可关闭 |
+| `playerOnTop` | `true` | 是否把标题移到播放器下方 |
+| `playerTopMargin` | `20` | 播放器顶部留白（px） |
 
 倍速和播放器模式记忆存在站点自己的 `localStorage` 里：
 
@@ -70,10 +73,11 @@ https://raw.githubusercontent.com/StreetCornelia/bilibili-lite/refs/heads/main/b
 - 只在桌面网页端生效。
 - 倍速只记录「在倍速菜单里点选」的值，长按播放器的临时加速不会改写记忆。
 - 宽屏 / 网页全屏只在播放器处于普通模式时还原；原生全屏和迷你播放器不参与记忆。
+- 播放器置顶只在视频页生效；宽屏重叠量按播放器与 UP 面板的实时位置计算，窗口缩放时会重算。
 
 ## 与 Bilibili-Evolved 的关系
 
-本脚本是精简替代品，不是扩展。若同时安装 Bilibili-Evolved，请关闭它的「记忆倍速」「扩展倍速」「默认播放器模式」，否则两边会互相覆盖。
+本脚本是精简替代品，不是扩展。若同时安装 Bilibili-Evolved，请关闭它的「记忆倍速」「扩展倍速」「默认播放器模式」「播放器置顶」，否则两边会互相覆盖。
 
 ## 许可
 

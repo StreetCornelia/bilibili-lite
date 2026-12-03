@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Bilibili Lite（哔哩哔哩精简增强）
 // @namespace    https://github.com/StreetCornelia/bilibili-lite
-// @version      0.1.14
-// @description  只保留两件事：记住倍速与扩展倍速档位、记住宽屏 / 网页全屏模式
+// @version      0.2.0
+// @description  记住倍速与扩展档位、记住宽屏 / 网页全屏模式、播放器置顶并让标题紧随其下
 // @author       Dash
 // @match        https://www.bilibili.com/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=bilibili.com
@@ -27,7 +27,11 @@
     // 记住上次用的是「宽屏」还是「网页全屏」，下次进入视频页自动还原
     rememberPlayerMode: true,
     // 按 F 切换网页全屏；留空字符串可关闭
-    webFullscreenKey: 'f'
+    webFullscreenKey: 'f',
+    // 播放器置顶：把标题移到播放器正下方
+    playerOnTop: true,
+    // 播放器顶部留白（px）
+    playerTopMargin: 20
   };
 
   const STORAGE_PREFIX = 'bilibili-lite.';
@@ -119,6 +123,11 @@
       '}',
       '.bpx-player-ctrl-playbackrate-menu > li {',
       '  order: 0 !important;',
+      '}',
+      '/* 播放器置顶：标题紧跟播放器，覆盖站点写死的行内高度与内边距 */',
+      '#playerWrap + .video-info-container {',
+      '  height: auto !important;',
+      '  padding-top: 22px !important;',
       '}'
     ];
 
@@ -318,7 +327,77 @@
     true
   );
 
-  // ==== 03. 播放器模式记忆：宽屏 / 网页全屏 ====
+  // ==== 03. 播放器置顶 ====
+
+  let currentPlayerMode = 'normal';
+
+  // 把标题插到播放器后面；幂等，站点重渲染后靠同步循环补回
+  function syncTitlePosition() {
+    if (!CONFIG.playerOnTop) return;
+
+    const player = document.querySelector(SELECTORS.playerWrap);
+    const title = document.querySelector('.video-info-container');
+    if (!player || !title || !player.parentElement) return;
+    if (title.parentElement !== player.parentElement) return;
+
+    const margin = Math.max(0, Number(CONFIG.playerTopMargin) || 0) + 'px';
+    if (player.style.marginTop !== margin) player.style.marginTop = margin;
+
+    if (title.previousElementSibling !== player) {
+      player.parentElement.insertBefore(title, player.nextSibling);
+    }
+  }
+
+  // 宽屏时播放器会盖住右侧栏：UP 面板按实际重叠高度下推，弹幕列表随文档流跟进
+  function updateUpPanelMargin() {
+    const author = document.querySelector('.up-panel-container');
+    const player = document.querySelector(SELECTORS.playerWrap);
+    if (!author || !player) return;
+
+    // 先还原再测量，避免叠加偏移
+    author.style.marginTop = '0px';
+    if (currentPlayerMode !== 'wide') return;
+
+    const offset = player.getBoundingClientRect().bottom - author.getBoundingClientRect().top;
+    author.style.marginTop = Math.max(0, offset) + 'px';
+  }
+
+  function onPlayerModeChange(mode) {
+    // 迷你播放器不影响布局，保持原状态
+    if (mode === 'mini') return;
+
+    currentPlayerMode = mode;
+    if (mode === 'wide') {
+      const danmuku = document.querySelector('#danmukuBox');
+      if (danmuku) danmuku.style.marginTop = '0px';
+    }
+    // 等播放器尺寸生效后再测量
+    requestAnimationFrame(updateUpPanelMargin);
+  }
+
+  let modeWatcher = null;
+  let modeWatcherTarget = null;
+  function watchPlayerMode() {
+    const container = document.querySelector(SELECTORS.screenContainer);
+    if (!container) return;
+    // 站内跳转可能换掉播放器节点，换了就重新挂
+    if (modeWatcher && modeWatcherTarget === container && container.isConnected) return;
+    if (modeWatcher) modeWatcher.disconnect();
+
+    modeWatcherTarget = container;
+    modeWatcher = new MutationObserver(() => {
+      const mode = getScreenMode();
+      if (mode !== currentPlayerMode) onPlayerModeChange(mode);
+    });
+    modeWatcher.observe(container, { attributes: true, attributeFilter: ['data-screen'] });
+
+    currentPlayerMode = getScreenMode();
+    if (currentPlayerMode === 'wide') onPlayerModeChange('wide');
+  }
+
+  window.addEventListener('resize', () => requestAnimationFrame(updateUpPanelMargin));
+
+  // ==== 04. 播放器模式记忆：宽屏 / 网页全屏 ====
 
   let modeRestoreDeadline = 0;
   let modeNextAttemptAt = 0;
@@ -425,7 +504,7 @@
     true
   );
 
-  // ==== 04. 同步循环 ====
+  // ==== 05. 同步循环 ====
 
   let lastHref = location.href;
 
@@ -440,6 +519,8 @@
     const video = getVideo();
     if (video) bindVideo(video);
 
+    syncTitlePosition();
+    watchPlayerMode();
     syncSpeedMenu();
     syncPlayerMode();
   }
