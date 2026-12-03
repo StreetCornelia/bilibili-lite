@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Bilibili Lite（哔哩哔哩精简增强）
 // @namespace    https://github.com/StreetCornelia/bilibili-lite
-// @version      0.1.12
+// @version      0.1.13
 // @description  只保留三件事：记住倍速与扩展倍速档位、记住宽屏模式、播放器置顶（标题移到视频下方）
 // @author       Dash
 // @match        https://www.bilibili.com/*
@@ -123,38 +123,64 @@
       '}',
       '.bpx-player-ctrl-playbackrate-menu > li {',
       '  order: 0 !important;',
-      '}',
-      '/* 右侧栏整体随标题下移时，清掉站点给弹幕列表的宽屏补偿 margin */',
-      '.right-container.blite-rail-aligned #danmukuBox {',
-      '  margin-top: 0 !important;',
       '}'
     ];
 
     if (CONFIG.playerOnTop) {
-      // 纯 CSS 重排，首屏就是「播放器在上、标题和 UP 信息在下」，不需要等 JS 再挪
+      // 纯 CSS Grid：播放器占第一行，标题与右侧栏共享第二行，宽屏时播放器占满整行
       const margin = Math.max(0, Number(CONFIG.playerTopMargin) || 0);
+      const scope = '.video-container-v1:has(> .left-container > #playerWrap)';
       rules.unshift(
-        '.left-container:has(> #playerWrap) {',
-        '  display: flex;',
-        '  flex-direction: column;',
+        scope + ' {',
+        '  display: grid !important;',
+        '  grid-template-columns: minmax(0, 1fr) 350px !important;',
+        '  align-items: start !important;',
+        '  position: relative !important;',
         '}',
-        '.left-container:has(> #playerWrap) > * {',
-        '  order: 2;',
+        '@media (min-width: 1680px) {',
+        '  ' + scope + ' {',
+        '    grid-template-columns: minmax(0, 1fr) 411px !important;',
+        '  }',
         '}',
-        '.left-container:has(> #playerWrap) > #playerWrap {',
-        '  order: 0;',
-        '  margin-top: ' + margin + 'px;',
+        scope + ' > .left-container {',
+        '  display: contents !important;',
         '}',
-        '.left-container:has(> #playerWrap) > .video-info-container {',
-        '  order: 1;',
+        scope + ' #playerWrap {',
+        '  grid-column: 1 !important;',
+        '  grid-row: 1 !important;',
+        '  margin-top: ' + margin + 'px !important;',
+        '}',
+        scope + ' .video-info-container {',
+        '  grid-column: 1 !important;',
+        '  grid-row: 2 !important;',
         '  height: auto !important;',
         '  padding-top: 22px !important;',
         '}',
-        // 某些布局变体里 UP 主面板是左栏直接子元素，保持在标题旁边而不是被排到评论后面
-        '.left-container:has(> #playerWrap) > .up-panel-container,',
-        '.left-container:has(> #playerWrap) > .up-info-container,',
-        '.left-container:has(> #playerWrap) > #oldfanfollowEntry {',
-        '  order: 1;',
+        scope + ' #arc_toolbar_report { grid-column: 1 !important; grid-row: 3 !important; }',
+        scope + ' #v_desc { grid-column: 1 !important; grid-row: 4 !important; }',
+        scope + ' .video-tag-container { grid-column: 1 !important; grid-row: 5 !important; }',
+        scope + ' .ad-report { grid-column: 1 !important; grid-row: 6 !important; }',
+        scope + ' #commentapp { grid-column: 1 !important; grid-row: 7 !important; }',
+        // 右栏用 0 高度 + 溢出可见，避免它的高度把左侧各行撑开
+        scope + ' > .right-container {',
+        '  grid-column: 2 !important;',
+        '  grid-row: 1 !important;',
+        '  height: 0 !important;',
+        '  margin-top: 0 !important;',
+        '  overflow: visible !important;',
+        '}',
+        scope + ' .right-container-inner {',
+        '  position: static !important;',
+        '}',
+        scope + ' #danmukuBox {',
+        '  margin-top: 0 !important;',
+        '}',
+        // 宽屏时播放器占满整行，右栏落到第二行与标题对齐
+        '.video-container-v1:has(> .left-container > #playerWrap):has(.bpx-player-container[data-screen="wide"]) #playerWrap {',
+        '  grid-column: 1 / -1 !important;',
+        '}',
+        '.video-container-v1:has(> .left-container > #playerWrap):has(.bpx-player-container[data-screen="wide"]) > .right-container {',
+        '  grid-row: 2 !important;',
         '}'
       );
     }
@@ -462,43 +488,7 @@
     true
   );
 
-  // ==== 04. 右侧栏整体跟随标题 ====
-
-  // 播放器置顶后标题移到播放器下方；右侧栏和标题原本是并排的一整块，
-  // 这里把整个右侧栏下移到与标题齐平，UP 主卡片、弹幕列表、相关推荐保持原有上下关系。
-  function syncRightRail() {
-    const rail = document.querySelector('.right-container');
-    const title = document.querySelector('.video-info-container');
-    if (!rail || !title) return;
-
-    const screen = getScreenMode();
-    const playerArea =
-      document.querySelector(SELECTORS.screenContainer) || document.querySelector(SELECTORS.playerWrap);
-    const titleRect = title.getBoundingClientRect();
-
-    const railRect = rail.getBoundingClientRect();
-    const applied = parseFloat(rail.style.marginTop) || 0;
-    const baseTop = railRect.top - applied;
-
-    const titleBelowPlayer =
-      !!playerArea && titleRect.top >= playerArea.getBoundingClientRect().bottom - 2;
-    // 只有宽屏时播放器会盖住右栏，才需要把整栏下移；
-    // 普通模式下右栏在播放器旁边，下移只会在播放器右侧留出大块空白。
-    const active = CONFIG.playerOnTop && screen === 'wide' && titleBelowPlayer;
-
-    if (!active) {
-      rail.style.marginTop = '';
-      rail.classList.remove('blite-rail-aligned');
-      return;
-    }
-
-    // 宽屏时站点会给弹幕列表加一段补偿 margin，整栏下移后这段补偿要归零，
-    // 否则弹幕列表会被推两次（只在类存在时生效，退出后站点自己的值自动恢复）
-    rail.classList.add('blite-rail-aligned');
-    rail.style.marginTop = Math.max(0, Math.round(titleRect.top - baseTop)) + 'px';
-  }
-
-  // ==== 05. 同步循环 ====
+  // ==== 04. 同步循环 ====
 
   let lastHref = location.href;
 
@@ -515,7 +505,6 @@
 
     syncSpeedMenu();
     syncPlayerMode();
-    syncRightRail();
   }
 
   insertStyle();
