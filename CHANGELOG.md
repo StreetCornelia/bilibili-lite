@@ -4,6 +4,7 @@
 
 - 按 Bilibili-Evolved 的做法重新加入播放器置顶：标题节点移到 `#playerWrap` 之后，配一条覆盖站点行内高度的 CSS
 - 宽屏时监听播放器的 `data-screen` 变化，在 rAF 中按实时位置把 UP 面板下推，并清掉弹幕列表的补偿 margin；普通模式不动右侧栏
+- 只有播放器横向盖住右侧栏时才下推，避免新版页面里播放器和右栏并排时空出一整列
 - 新增配置 `playerOnTop`、`playerTopMargin`
 
 ## 0.1.14 - 2026-12-03

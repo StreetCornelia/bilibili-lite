@@ -348,7 +348,7 @@
     }
   }
 
-  // 宽屏时播放器会盖住右侧栏：UP 面板按实际重叠高度下推，弹幕列表随文档流跟进
+  // 宽屏时播放器可能盖住右侧栏：UP 面板按实际重叠高度下推，弹幕列表随文档流跟进
   function updateUpPanelMargin() {
     const author = document.querySelector('.up-panel-container');
     const player = document.querySelector(SELECTORS.playerWrap);
@@ -358,7 +358,13 @@
     author.style.marginTop = '0px';
     if (currentPlayerMode !== 'wide') return;
 
-    const offset = player.getBoundingClientRect().bottom - author.getBoundingClientRect().top;
+    const playerRect = player.getBoundingClientRect();
+    const authorRect = author.getBoundingClientRect();
+
+    // 播放器没有横向盖住右侧栏时不用下推，否则会白白空出一整列
+    if (playerRect.right <= authorRect.left || playerRect.left >= authorRect.right) return;
+
+    const offset = playerRect.bottom - authorRect.top;
     author.style.marginTop = Math.max(0, offset) + 'px';
   }
 
@@ -521,6 +527,20 @@
 
     syncTitlePosition();
     watchPlayerMode();
+
+    const mode = getScreenMode();
+    if (mode !== currentPlayerMode) {
+      onPlayerModeChange(mode);
+    } else if (mode === 'wide') {
+      // 右栏可能比播放器晚渲染，补算一次，避免错过模式切换时的测量
+      updateUpPanelMargin();
+    } else if (mode !== 'mini') {
+      const author = document.querySelector('.up-panel-container');
+      if (author && author.style.marginTop && author.style.marginTop !== '0px') {
+        author.style.marginTop = '0px';
+      }
+    }
+
     syncSpeedMenu();
     syncPlayerMode();
   }
