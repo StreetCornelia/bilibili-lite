@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Bilibili Lite（哔哩哔哩精简增强）
 // @namespace    https://github.com/StreetCornelia/bilibili-lite
-// @version      0.1.13
-// @description  只保留三件事：记住倍速与扩展倍速档位、记住宽屏模式、播放器置顶（标题移到视频下方）
+// @version      0.1.14
+// @description  只保留两件事：记住倍速与扩展倍速档位、记住宽屏 / 网页全屏模式
 // @author       Dash
 // @match        https://www.bilibili.com/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=bilibili.com
@@ -27,11 +27,7 @@
     // 记住上次用的是「宽屏」还是「网页全屏」，下次进入视频页自动还原
     rememberPlayerMode: true,
     // 按 F 切换网页全屏；留空字符串可关闭
-    webFullscreenKey: 'f',
-    // 播放器置顶：把播放器放到页面最上方，标题和 UP 信息移到播放器下方
-    playerOnTop: true,
-    // 置顶后播放器与页面顶部的留白（px）
-    playerTopMargin: 20
+    webFullscreenKey: 'f'
   };
 
   const STORAGE_PREFIX = 'bilibili-lite.';
@@ -125,65 +121,6 @@
       '  order: 0 !important;',
       '}'
     ];
-
-    if (CONFIG.playerOnTop) {
-      // 纯 CSS Grid：播放器占第一行，标题与右侧栏共享第二行，宽屏时播放器占满整行
-      const margin = Math.max(0, Number(CONFIG.playerTopMargin) || 0);
-      const scope = '.video-container-v1:has(> .left-container > #playerWrap)';
-      rules.unshift(
-        scope + ' {',
-        '  display: grid !important;',
-        '  grid-template-columns: minmax(0, 1fr) 350px !important;',
-        '  align-items: start !important;',
-        '  position: relative !important;',
-        '}',
-        '@media (min-width: 1680px) {',
-        '  ' + scope + ' {',
-        '    grid-template-columns: minmax(0, 1fr) 411px !important;',
-        '  }',
-        '}',
-        scope + ' > .left-container {',
-        '  display: contents !important;',
-        '}',
-        scope + ' #playerWrap {',
-        '  grid-column: 1 !important;',
-        '  grid-row: 1 !important;',
-        '  margin-top: ' + margin + 'px !important;',
-        '}',
-        scope + ' .video-info-container {',
-        '  grid-column: 1 !important;',
-        '  grid-row: 2 !important;',
-        '  height: auto !important;',
-        '  padding-top: 22px !important;',
-        '}',
-        scope + ' #arc_toolbar_report { grid-column: 1 !important; grid-row: 3 !important; }',
-        scope + ' #v_desc { grid-column: 1 !important; grid-row: 4 !important; }',
-        scope + ' .video-tag-container { grid-column: 1 !important; grid-row: 5 !important; }',
-        scope + ' .ad-report { grid-column: 1 !important; grid-row: 6 !important; }',
-        scope + ' #commentapp { grid-column: 1 !important; grid-row: 7 !important; }',
-        // 右栏用 0 高度 + 溢出可见，避免它的高度把左侧各行撑开
-        scope + ' > .right-container {',
-        '  grid-column: 2 !important;',
-        '  grid-row: 1 !important;',
-        '  height: 0 !important;',
-        '  margin-top: 0 !important;',
-        '  overflow: visible !important;',
-        '}',
-        scope + ' .right-container-inner {',
-        '  position: static !important;',
-        '}',
-        scope + ' #danmukuBox {',
-        '  margin-top: 0 !important;',
-        '}',
-        // 宽屏时播放器占满整行，右栏落到第二行与标题对齐
-        '.video-container-v1:has(> .left-container > #playerWrap):has(.bpx-player-container[data-screen="wide"]) #playerWrap {',
-        '  grid-column: 1 / -1 !important;',
-        '}',
-        '.video-container-v1:has(> .left-container > #playerWrap):has(.bpx-player-container[data-screen="wide"]) > .right-container {',
-        '  grid-row: 2 !important;',
-        '}'
-      );
-    }
 
     style.textContent = rules.join('\n');
 
