@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Bilibili Lite（哔哩哔哩精简增强）
 // @namespace    https://github.com/StreetCornelia/bilibili-lite
-// @version      0.1.11
+// @version      0.1.12
 // @description  只保留三件事：记住倍速与扩展倍速档位、记住宽屏模式、播放器置顶（标题移到视频下方）
 // @author       Dash
 // @match        https://www.bilibili.com/*
@@ -482,8 +482,9 @@
 
     const titleBelowPlayer =
       !!playerArea && titleRect.top >= playerArea.getBoundingClientRect().bottom - 2;
-    const active =
-      CONFIG.playerOnTop && (screen === 'normal' || screen === 'wide') && titleBelowPlayer;
+    // 只有宽屏时播放器会盖住右栏，才需要把整栏下移；
+    // 普通模式下右栏在播放器旁边，下移只会在播放器右侧留出大块空白。
+    const active = CONFIG.playerOnTop && screen === 'wide' && titleBelowPlayer;
 
     if (!active) {
       rail.style.marginTop = '';
