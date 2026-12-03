@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Bilibili Lite（哔哩哔哩精简增强）
 // @namespace    https://github.com/StreetCornelia/bilibili-lite
-// @version      0.2.0
+// @version      0.2.2
 // @description  记住倍速与扩展档位、记住宽屏 / 网页全屏模式、播放器置顶并让标题紧随其下
 // @author       Dash
 // @match        https://www.bilibili.com/*
@@ -43,6 +43,7 @@
   const SYNC_INTERVAL = 400;
   const MODE_RETRY_TIMEOUT = 15000;
   const MODE_RETRY_INTERVAL = 1500;
+  const MODE_RESTORE_MAX_ATTEMPTS = 6;
 
   const SELECTORS = {
     player: '#bilibili-player',
@@ -124,10 +125,19 @@
       '.bpx-player-ctrl-playbackrate-menu > li {',
       '  order: 0 !important;',
       '}',
-      '/* 播放器置顶：标题紧跟播放器，覆盖站点写死的行内高度与内边距 */',
-      '#playerWrap + .video-info-container {',
-      '  height: auto !important;',
-      '  padding-top: 22px !important;',
+      '/* 播放器置顶：只改视觉顺序，不搬动 DOM。搬节点会让站点 Vue 更新时 insertBefore 的引用失效，整页后续内容停止渲染 */',
+      '.video-container-v1 .left-container {',
+      '  display: flex !important;',
+      '  flex-direction: column !important;',
+      '}',
+      '.video-container-v1 .left-container > #playerWrap {',
+      '  order: 1 !important;',
+      '}',
+      '.video-container-v1 .left-container > .video-info-container {',
+      '  order: 2 !important;',
+      '}',
+      '.video-container-v1 .left-container > *:not(#playerWrap):not(.video-info-container) {',
+      '  order: 3 !important;',
       '}'
     ];
 
@@ -331,27 +341,22 @@
 
   let currentPlayerMode = 'normal';
 
-  // 把标题插到播放器后面；幂等，站点重渲染后靠同步循环补回
-  function syncTitlePosition() {
+  // 标题与播放器的视觉顺序由 CSS order 决定（见 insertStyle），这里只维护播放器顶部留白。
+  // 不移动 DOM：站点 Vue 更新时会用原节点引用调用 insertBefore，节点被挪走会导致整页后续内容停止渲染。
+  function syncPlayerTopMargin() {
     if (!CONFIG.playerOnTop) return;
 
     const player = document.querySelector(SELECTORS.playerWrap);
-    const title = document.querySelector('.video-info-container');
-    if (!player || !title || !player.parentElement) return;
-    if (title.parentElement !== player.parentElement) return;
+    if (!player) return;
 
     const margin = Math.max(0, Number(CONFIG.playerTopMargin) || 0) + 'px';
     if (player.style.marginTop !== margin) player.style.marginTop = margin;
-
-    if (title.previousElementSibling !== player) {
-      player.parentElement.insertBefore(title, player.nextSibling);
-    }
   }
 
   // 宽屏时播放器可能盖住右侧栏：UP 面板按实际重叠高度下推，弹幕列表随文档流跟进
   function updateUpPanelMargin() {
     const author = document.querySelector('.up-panel-container');
-    const player = document.querySelector(SELECTORS.playerWrap);
+    const player = document.querySelector(SELECTORS.screenContainer) || document.querySelector(SELECTORS.playerWrap);
     if (!author || !player) return;
 
     // 先还原再测量，避免叠加偏移
@@ -408,6 +413,8 @@
   let modeRestoreDeadline = 0;
   let modeNextAttemptAt = 0;
   let lastModeToggleAt = 0;
+  let selfClickPending = false;
+  let modeRestoreAttempts = 0;
 
   function readPlayerMode() {
     const mode = readStored(PLAYER_MODE_KEY, null);
@@ -432,6 +439,16 @@
     return 'normal';
   }
 
+  // 播放器是否真的进入宽屏：容器要横向盖住右侧栏，否则只是状态变了、布局没跟上
+  function isWideApplied() {
+    const container = document.querySelector(SELECTORS.screenContainer);
+    const rail = document.querySelector('.up-panel-container') || document.querySelector('.right-container');
+    if (!container || !rail) return false;
+    const containerRect = container.getBoundingClientRect();
+    const railRect = rail.getBoundingClientRect();
+    return containerRect.right > railRect.left + 1;
+  }
+
   function syncPlayerMode() {
     const screen = getScreenMode();
 
@@ -444,9 +461,19 @@
 
     if (!modeRestoreDeadline) modeRestoreDeadline = Date.now() + MODE_RETRY_TIMEOUT;
     if (Date.now() > modeRestoreDeadline) return;
-    if (screen !== 'normal') return;
+    if (modeRestoreAttempts >= MODE_RESTORE_MAX_ATTEMPTS) return;
 
-    // 用户刚点过模式按钮（或本脚本刚点过）就先别插手，避免和播放器自身的状态切换打架
+    if (remembered === 'web') {
+      if (screen === 'web') return;
+      // 网页全屏以外的非普通模式（原生全屏、迷你）不插手
+      if (screen !== 'normal') return;
+    } else {
+      // 已经进入宽屏且布局真的生效就停手；状态是宽屏但没盖住右栏则继续重试
+      if (screen === 'wide' && isWideApplied()) return;
+      if (screen !== 'normal' && screen !== 'wide') return;
+    }
+
+    // 用户刚点过模式按钮就先别插手，避免和播放器自身的状态切换打架
     if (Date.now() - lastModeToggleAt < MODE_RETRY_INTERVAL) return;
     if (Date.now() < modeNextAttemptAt) return;
 
@@ -457,7 +484,10 @@
 
     // 播放器初始化可能把模式重置回普通模式，这段时间内允许补点
     modeNextAttemptAt = Date.now() + MODE_RETRY_INTERVAL;
+    modeRestoreAttempts += 1;
+    selfClickPending = true;
     button.click();
+    selfClickPending = false;
   }
 
   // 宽屏和网页全屏互斥，以点击后实际落到哪个模式为准记录
@@ -466,6 +496,8 @@
     event => {
       const target = event.target instanceof Element ? event.target.closest(MODE_BUTTON_SELECTOR) : null;
       if (!target) return;
+      // 脚本自己点的按钮不算用户选择，否则会把记忆改成初始化时的 normal
+      if (selfClickPending) return;
       lastModeToggleAt = Date.now();
       const record = attempt => {
         const mode = getScreenMode();
@@ -520,12 +552,14 @@
       modeRestoreDeadline = 0;
       modeNextAttemptAt = 0;
       lastModeToggleAt = 0;
+      selfClickPending = false;
+      modeRestoreAttempts = 0;
     }
 
     const video = getVideo();
     if (video) bindVideo(video);
 
-    syncTitlePosition();
+    syncPlayerTopMargin();
     watchPlayerMode();
 
     const mode = getScreenMode();
